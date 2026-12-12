@@ -1,0 +1,5 @@
+participant_id,question_id,total_steps,duration_seconds,gaze_samples_count,dispersion_px,dwell_passage,dwell_claim,dwell_ground,dwell_warrant,dwell_background,trans_claim_ground,trans_ground_warrant,learning_pattern
+P_SIMULASI_01,Q1,1,4.15,125,238.97,25,45,25,30,0,1,1,Ideal
+P_17103,Q1,3,121.27,6746,357.47,1399,989,1031,760,2567,1,12,Struggling
+P_17103,Q2,1,94.64,5398,378.6,774,598,817,711,2498,0,4,Ideal
+P_17103,Q3,1,77.55,4433,397.69,971,744,538,204,1976,2,1,Ideal

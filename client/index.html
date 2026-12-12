@@ -3,64 +3,163 @@
 
 <head>
     <meta charset="UTF-8">
-    <title>Eksperimen Mind Wandering Gaze</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Viat-map - Toulmin Argument Reconstruction & Eye Tracking</title>
     <link rel="stylesheet" href="css/style.css">
+    
+    <!-- Dependencies: WebGazer & html2canvas -->
     <script src="js/webgazer.js"></script>
-    <script src="js/stories.js"></script>
+    <script src="js/html2canvas.min.js"></script>
+    <script src="js/viat_map_data.js"></script>
     <script src="js/app.js"></script>
 </head>
 
 <body>
-    <!-- Panduan & Panel Kalibrasi -->
-    <div id="calibration-guide" style="text-align: center; margin-top: 15vh; z-index: 10; position: relative;">
-        <h2 style="font-size: 2rem; color: #1e293b; margin-bottom: 8px;">Kalibrasi Eye Tracking (WebGazer)</h2>
-        <div id="camera-status" style="display: inline-block; padding: 6px 16px; border-radius: 20px; background: #fef3c7; color: #92400e; font-weight: 600; margin-bottom: 16px; font-size: 0.95rem;">
-            ⏳ Menginisialisasi WebGazer & meminta izin webcam...
-        </div>
-        <p id="calibration-instruction" style="color: #475569; max-width: 600px; margin: 0 auto 20px; font-size: 1.05rem; line-height: 1.6;">
-            Tatap wajah Anda ke kamera. Klik masing-masing dari <strong>9 titik merah</strong> di layar sebanyak <strong>5 kali</strong> sambil terus menatap titik tersebut agar algoritma mengenali arah pandangan Anda.
-        </p>
-        <div id="calibration-progress" style="font-weight: 600; color: #334155; margin-bottom: 20px;">
-            Kemajuan Kalibrasi: <span id="calibrated-count">0</span> / 9 titik
-        </div>
-        <button id="btn-start" class="btn btn-no" onclick="startExperiment()" disabled style="opacity: 0.5; cursor: not-allowed; font-weight: 600; padding: 12px 32px; font-size: 1.1rem;">
-            Mulai Eksperimen
-        </button>
-    </div>
-
-    <!-- 9 Titik Kalibrasi -->
-    <div id="calibration-points" class="calibration-points-container">
-        <div class="Calibration" id="Pt1" onclick="onCalPointClick('Pt1')">5</div>
-        <div class="Calibration" id="Pt2" onclick="onCalPointClick('Pt2')">5</div>
-        <div class="Calibration" id="Pt3" onclick="onCalPointClick('Pt3')">5</div>
-        <div class="Calibration" id="Pt4" onclick="onCalPointClick('Pt4')">5</div>
-        <div class="Calibration" id="Pt5" onclick="onCalPointClick('Pt5')">5</div>
-        <div class="Calibration" id="Pt6" onclick="onCalPointClick('Pt6')">5</div>
-        <div class="Calibration" id="Pt7" onclick="onCalPointClick('Pt7')">5</div>
-        <div class="Calibration" id="Pt8" onclick="onCalPointClick('Pt8')">5</div>
-        <div class="Calibration" id="Pt9" onclick="onCalPointClick('Pt9')">5</div>
-    </div>
-
-    <!-- UI Eksperimen Utama -->
-    <div id="experiment-ui" style="display: none;">
-        <div id="sentence-box">Teks narasi akan muncul di sini...</div>
-        <button class="btn btn-no" style="position: absolute; top: 55%; left: 50%; transform: translateX(-50%); font-weight: 600;"
-            onclick="nextStep()">Lanjut Kalimat ➜</button>
-
-        <div class="options-container">
-            <div id="opt1" class="option-circle" onclick="selectAnswer('opt1')">Opsi 1</div>
-            <div id="opt2" class="option-circle" onclick="selectAnswer('opt2')">Opsi 2</div>
-            <div id="opt3" class="option-circle" onclick="selectAnswer('opt3')">Opsi 3</div>
+    <!-- 1. Tahap Persiapan & Cek Wajah sebelum Kalibrasi -->
+    <div id="calibration-guide">
+        <div class="cal-card">
+            <h2>Persiapan &amp; Kalibrasi Eye Tracking</h2>
+            <div id="camera-status" class="status-badge status-loading">
+                ⏳ Menginisialisasi WebGazer &amp; meminta izin webcam...
+            </div>
+            <p id="calibration-instruction">
+                Posisikan wajah Anda tegak di tengah bingkai kamera hingga kotak hijau muncul. Setelah menekan tombol di bawah, <strong>9 titik merah akan muncul satu per satu</strong> — tatap dan klik masing-masing titik sebanyak <strong>5 kali</strong>.
+            </p>
+            <button id="btn-start-calibration" class="btn btn-primary" onclick="startCalibration()" disabled>
+                Mulai Kalibrasi (9 Titik)
+            </button>
         </div>
     </div>
 
-    <!-- Modal Evaluasi Mind Wandering (TUT Probe) -->
-    <div id="probe-modal">
-        <div class="probe-card">
-            <h3 style="font-size: 1.4rem; color: #0f172a; margin-bottom: 12px;">Pertanyaan Evaluasi Fokus</h3>
-            <p style="color: #334155; line-height: 1.6; margin-bottom: 24px;">Apakah saat membaca barusan pikiran Anda teralihkan / melamun (Mind Wandering / Off-Task)?</p>
-            <button class="btn btn-yes" onclick="handleProbe(true)">Ya (Off-Task / Melamun)</button>
-            <button class="btn btn-no" onclick="handleProbe(false)">Tidak (On-Task / Fokus)</button>
+    <!-- 9 Titik Kalibrasi Sekuensial (muncul 1 per 1 saat kalibrasi) -->
+    <div id="calibration-points" class="calibration-points-container" style="display: none;">
+        <div class="Calibration" id="Pt1" onclick="onCalPointClick('Pt1')" style="display: none;">5</div>
+        <div class="Calibration" id="Pt2" onclick="onCalPointClick('Pt2')" style="display: none;">5</div>
+        <div class="Calibration" id="Pt3" onclick="onCalPointClick('Pt3')" style="display: none;">5</div>
+        <div class="Calibration" id="Pt4" onclick="onCalPointClick('Pt4')" style="display: none;">5</div>
+        <div class="Calibration" id="Pt5" onclick="onCalPointClick('Pt5')" style="display: none;">5</div>
+        <div class="Calibration" id="Pt6" onclick="onCalPointClick('Pt6')" style="display: none;">5</div>
+        <div class="Calibration" id="Pt7" onclick="onCalPointClick('Pt7')" style="display: none;">5</div>
+        <div class="Calibration" id="Pt8" onclick="onCalPointClick('Pt8')" style="display: none;">5</div>
+        <div class="Calibration" id="Pt9" onclick="onCalPointClick('Pt9')" style="display: none;">5</div>
+    </div>
+
+    <!-- 2. UI Utama: Learner's Working Space (Viat-map) -->
+    <main id="experiment-ui" style="display: none;">
+        <!-- Topbar Status -->
+        <header class="viat-topbar">
+            <div class="topbar-left">
+                <span class="app-brand">📐 Viat-map</span>
+                <span class="badge-reading">Reading Comprehension: Toulmin Argument</span>
+            </div>
+            <div class="topbar-center">
+                <span id="question-progress-label">Soal 1 dari 3</span>
+            </div>
+            <div class="topbar-right">
+                <span class="meta-tag">⏱️ Waktu: <strong id="timer-display">00:00</strong></span>
+                <span class="meta-tag">🔄 Percobaan/Langkah: <strong id="step-display">1</strong></span>
+                <span class="meta-tag tag-eye">👁️ Eye Tracking: <strong id="eye-status">Active</strong></span>
+            </div>
+        </header>
+
+        <div class="viat-workspace-container">
+            <!-- Teks Bacaan & Claim Soal -->
+            <section class="reading-section">
+                <div class="section-badge">1. BACAAN &amp; KLAIM UTAMA (CLAIM)</div>
+                <div id="passage-box" class="aoi-element">
+                    <h3 id="passage-title" class="passage-title">Reading Passage</h3>
+                    <p id="passage-text">Loading passage...</p>
+                </div>
+                
+                <div id="claim-box" class="aoi-element claim-highlight">
+                    <span class="toulmin-label label-claim">CLAIM (Klaim/Pernyataan Utama)</span>
+                    <p id="claim-text" class="claim-content">Loading claim...</p>
+                </div>
+            </section>
+
+            <!-- Working Space: Pilihan Rekonstruksi Ground & Warrant (2 Langkah Terpandu) -->
+            <section class="toulmin-selection-section">
+                <div class="section-badge">2. SUSUN ARGUMEN (LANGKAH 1: PILIH FAKTA ➜ LANGKAH 2: PILIH ALASAN)</div>
+                <div class="toulmin-columns">
+                    <!-- Langkah 1: Kolom Ground (Fakta dari Bacaan) -->
+                    <div id="ground-column" class="toulmin-col aoi-element">
+                        <div class="col-header">
+                            <span class="toulmin-label label-ground">LANGKAH 1 • FAKTA (GROUND)</span>
+                            <small>Pilih fakta yang jelas tertulis di bacaan untuk mendukung Claim</small>
+                        </div>
+                        <div id="ground-options-container" class="options-list">
+                            <!-- Opsi Ground akan dirender dinamis -->
+                        </div>
+                    </div>
+
+                    <!-- Langkah 2: Kolom Warrant (Alasan Penghubung) -->
+                    <div id="warrant-column" class="toulmin-col aoi-element step-locked">
+                        <div class="col-header">
+                            <span class="toulmin-label label-warrant">LANGKAH 2 • ALASAN (WARRANT)</span>
+                            <small id="warrant-step-hint">Pilih Fakta (Langkah 1) terlebih dahulu untuk membuka langkah ini</small>
+                        </div>
+                        <div id="warrant-options-container" class="options-list">
+                            <!-- Opsi Warrant akan dirender dinamis -->
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- Feedback Bar & Action Button -->
+            <section class="action-footer">
+                <div id="feedback-alert" class="feedback-alert" style="display: none;"></div>
+
+                <div class="btn-group-action">
+                    <button id="btn-submit-answer" class="btn btn-action" onclick="verifyToulminAnswer()">
+                        ✓ Verifikasi &amp; Cek Argumen
+                    </button>
+                    <button id="btn-next-question" class="btn btn-next" onclick="goToNextQuestion()" style="display: none;">
+                        Lanjut ke Soal Berikutnya ➜
+                    </button>
+                </div>
+            </section>
+        </div>
+    </main>
+
+    <!-- 3. Screen Hasil Akhir, Preview Heatmap & Form Validasi Eye Gaze -->
+    <div id="summary-ui" style="display: none;">
+        <div class="summary-card">
+            <h2>🎉 Latihan Viat-map Selesai!</h2>
+            <p class="summary-subtitle">Data rekaman interaksi dan titik tatapan mata (eye tracking) telah berhasil disimpan.</p>
+            <div id="summary-metrics" class="summary-metrics-grid"></div>
+
+            <!-- Preview Heatmap Eye Gaze per Soal -->
+            <section class="heatmap-preview-section">
+                <h3>🔥 Preview Heatmap Eye Gaze Anda</h3>
+                <p class="heatmap-desc">Area berwarna merah/kuning menunjukkan titik yang paling sering Anda tatap saat mengerjakan soal.</p>
+                <div id="heatmap-gallery" class="heatmap-gallery">
+                    <!-- Canvas heatmap per soal dirender dinamis -->
+                </div>
+            </section>
+
+            <!-- Form Validasi Eye Gaze -->
+            <section class="validation-section">
+                <h3>✅ Validasi Fokus Eye Gaze</h3>
+                <p class="validation-desc">Berdasarkan gambar heatmap di atas, apakah benar pandangan mata Anda berfokus di area tersebut?</p>
+                <form id="gaze-validation-form" onsubmit="submitGazeValidation(event)">
+                    <div id="validation-questions-list" class="validation-questions-list">
+                        <!-- Pertanyaan validasi per soal dirender dinamis -->
+                    </div>
+                    <div class="validation-notes-group">
+                        <label for="validation-notes">Catatan tambahan (opsional):</label>
+                        <textarea id="validation-notes" rows="3" placeholder="Contoh: Pada soal 2, saya lebih banyak melihat bagian bacaan daripada pilihan jawaban..."></textarea>
+                    </div>
+                    <div id="validation-status" class="feedback-alert" style="display: none;"></div>
+                    <div class="validation-actions">
+                        <button type="submit" id="btn-submit-validation" class="btn btn-primary">
+                            Kirim Validasi Heatmap
+                        </button>
+                        <button type="button" class="btn btn-secondary" onclick="location.reload()">
+                            Ulangi Sesi Baru
+                        </button>
+                    </div>
+                </form>
+            </section>
         </div>
     </div>
 </body>
