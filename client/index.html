@@ -44,6 +44,43 @@
         <div class="Calibration" id="Pt9" onclick="onCalPointClick('Pt9')" style="display: none;">5</div>
     </div>
 
+    <!-- 1b. Tahap Validasi Presisi (Center-Dot Precision Test - 5 Detik) -->
+    <div id="validation-screen" style="display: none;">
+        <div id="validation-stage">
+            <div id="validation-prompt">
+                <span id="validation-instruction-text">Tatap titik di tengah selama 5 detik tanpa mengklik</span>
+                <span id="validation-countdown" class="validation-countdown">5</span>
+            </div>
+            <div id="validation-dot" aria-label="Titik target validasi">
+                <div class="validation-inner-dot"></div>
+            </div>
+        </div>
+
+        <div id="validation-result-card" class="cal-card validation-result-card" style="display: none;">
+            <h2>Hasil Validasi Presisi Kalibrasi</h2>
+            <div id="validation-status-badge" class="status-badge"></div>
+            <div class="validation-metrics-grid">
+                <div class="metric-box">
+                    <div id="val-precision-score" class="metric-value">0%</div>
+                    <div class="metric-label">Skor Presisi (Target &ge; 70%)</div>
+                </div>
+                <div class="metric-box">
+                    <div id="val-mean-error" class="metric-value">0 px</div>
+                    <div class="metric-label">Rata-rata Error Jarak</div>
+                </div>
+            </div>
+            <p id="validation-result-desc"></p>
+            <div id="validation-result-actions" class="validation-result-actions">
+                <button id="btn-recalibrate" class="btn btn-secondary" onclick="recalibrateWebGazer()">
+                    Kalibrasi Ulang
+                </button>
+                <button id="btn-proceed-experiment" class="btn btn-primary" onclick="startExperiment()">
+                    Mulai Latihan Viat-map
+                </button>
+            </div>
+        </div>
+    </div>
+
     <!-- 2. UI Utama: Learner's Working Space (Viat-map) -->
     <main id="experiment-ui" style="display: none;">
         <!-- Topbar Status -->

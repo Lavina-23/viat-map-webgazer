@@ -45,6 +45,7 @@ class ViatMapSessionPayload(BaseModel):
     participant_id: str
     timestamp: float
     screen_metadata: Dict[str, Any]
+    calibration_validation: Optional[Dict[str, Any]] = None
     trials: List[Dict[str, Any]]
     screenshots: Optional[List[ScreenshotItem]] = []
 

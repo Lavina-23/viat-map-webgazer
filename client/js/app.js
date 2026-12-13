@@ -31,6 +31,14 @@ const calProgress = { Pt1: 0, Pt2: 0, Pt3: 0, Pt4: 0, Pt5: 0, Pt6: 0, Pt7: 0, Pt
 let currentCalStep = 0;
 let isWebcamVisible = true;
 
+// Validasi Presisi Center-Dot (Post-Calibration)
+let isValidatingCenterDot = false;
+let validationGazeSamples = [];
+let calibrationValidationResult = null;
+let recalibrationCount = 0;
+let validationPrepTimeout = null;
+let validationCountdownInterval = null;
+
 /**
  * Mengatur visibilitas panel webcam WebGazer tanpa menghentikan stream video
  * (agar tidak menjadi layar hitam saat di-toggle kembali)
@@ -82,7 +90,16 @@ window.onload = async function () {
 
         await webgazer.setRegression('ridge')
             .setGazeListener((data, elapsedTime) => {
-                if (!data || !isCalibrated) return;
+                if (!data) return;
+                if (isValidatingCenterDot) {
+                    validationGazeSamples.push({
+                        x: data.x,
+                        y: data.y,
+                        t: performance.now()
+                    });
+                    return;
+                }
+                if (!isCalibrated) return;
                 recordGazePoint(data.x, data.y);
             })
             .saveDataAcrossSessions(false)
@@ -169,21 +186,195 @@ function onCalPointClick(id) {
                 showCalibrationPointAt(currentCalStep);
             }, 250);
         } else {
-            // Semua 9 titik selesai -> otomatis masuk ke latihan Viat-map
+            // Semua 9 titik selesai -> lanjut ke tahap Center-Dot Precision Test
             setTimeout(() => {
-                startExperiment();
+                startCenterDotValidation();
             }, 400);
         }
     }
 }
 
 /**
+ * Menghentikan timer validasi Center-Dot jika masih berjalan
+ */
+function stopCenterDotValidation() {
+    isValidatingCenterDot = false;
+    if (validationPrepTimeout) {
+        clearTimeout(validationPrepTimeout);
+        validationPrepTimeout = null;
+    }
+    if (validationCountdownInterval) {
+        clearInterval(validationCountdownInterval);
+        validationCountdownInterval = null;
+    }
+}
+
+/**
+ * Memulai Tahap 3: Center-Dot Precision Test (5 Detik)
+ */
+function startCenterDotValidation() {
+    stopCenterDotValidation();
+    validationGazeSamples = [];
+
+    document.getElementById("calibration-guide").style.display = "none";
+    document.getElementById("calibration-points").style.display = "none";
+    setWebcamVisibility(false);
+
+    if (typeof webgazer !== 'undefined') {
+        webgazer.showPredictionPoints(false);
+    }
+
+    const validationScreen = document.getElementById("validation-screen");
+    const validationStage = document.getElementById("validation-stage");
+    const resultCard = document.getElementById("validation-result-card");
+    const instructionEl = document.getElementById("validation-instruction-text");
+    const countdownEl = document.getElementById("validation-countdown");
+
+    validationScreen.style.display = "flex";
+    validationStage.style.display = "block";
+    resultCard.style.display = "none";
+
+    let remainingSeconds = 5;
+    instructionEl.innerText = "Bersiap... Tatap titik di tengah tanpa mengklik";
+    countdownEl.innerText = remainingSeconds;
+
+    // Jeda persiapan singkat 1 detik sebelum mulai merekam sampel gaze selama 5 detik
+    validationPrepTimeout = setTimeout(() => {
+        validationPrepTimeout = null;
+        validationGazeSamples = [];
+        isValidatingCenterDot = true;
+        instructionEl.innerText = "Tatap titik di tengah selama 5 detik tanpa mengklik";
+        countdownEl.innerText = remainingSeconds;
+
+        validationCountdownInterval = setInterval(() => {
+            remainingSeconds--;
+            if (remainingSeconds > 0) {
+                countdownEl.innerText = remainingSeconds;
+            } else {
+                stopCenterDotValidation();
+                calibrationValidationResult = calculateCenterDotPrecision(validationGazeSamples);
+                showValidationResult(calibrationValidationResult);
+            }
+        }, 1000);
+    }, 1000);
+}
+
+/**
+ * Menghitung skor presisi (%) dan mean error (px) berdasarkan rumus standar WebGazer
+ */
+function calculateCenterDotPrecision(samples) {
+    const cx = window.innerWidth / 2;
+    const cy = window.innerHeight / 2;
+    const halfHeight = window.innerHeight / 2;
+    const n = samples.length;
+
+    let sumPrecision = 0;
+    let sumDistance = 0;
+
+    for (const s of samples) {
+        const dx = s.x - cx;
+        const dy = s.y - cy;
+        const d = Math.sqrt(dx * dx + dy * dy);
+        const p = (halfHeight > 0 && d <= halfHeight) ? (1 - d / halfHeight) : 0;
+        sumDistance += d;
+        sumPrecision += p;
+    }
+
+    const precisionPct = n > 0 ? Math.round((sumPrecision / n) * 100) : 0;
+    const meanErrorPx = n > 0 ? Math.round((sumDistance / n) * 10) / 10 : 0;
+    const passed = precisionPct >= 70 && n >= 10;
+
+    return {
+        precision_pct: precisionPct,
+        mean_error_px: meanErrorPx,
+        sample_count: n,
+        passed: passed,
+        threshold_pct: 70,
+        recalibration_count: recalibrationCount,
+        target_center: {
+            x: Math.round(cx),
+            y: Math.round(cy)
+        },
+        tested_at: Date.now()
+    };
+}
+
+/**
+ * Menampilkan kartu hasil validasi presisi beserta tombol aksi yang sesuai
+ */
+function showValidationResult(metrics) {
+    const validationStage = document.getElementById("validation-stage");
+    const resultCard = document.getElementById("validation-result-card");
+    const badgeEl = document.getElementById("validation-status-badge");
+    const scoreEl = document.getElementById("val-precision-score");
+    const errorEl = document.getElementById("val-mean-error");
+    const descEl = document.getElementById("validation-result-desc");
+    const btnRecalibrate = document.getElementById("btn-recalibrate");
+    const btnProceed = document.getElementById("btn-proceed-experiment");
+
+    validationStage.style.display = "none";
+    resultCard.style.display = "block";
+
+    scoreEl.innerText = `${metrics.precision_pct}%`;
+    errorEl.innerText = `${metrics.mean_error_px} px`;
+
+    if (metrics.passed) {
+        badgeEl.className = "status-badge status-success";
+        badgeEl.innerText = "✅ Lolos Validasi (Akurasi Baik)";
+        descEl.innerText = `Model eye tracking siap digunakan (${metrics.sample_count} sampel tatapan terekam).`;
+
+        btnProceed.className = "btn btn-primary";
+        btnProceed.innerText = "Mulai Latihan Viat-map";
+        btnRecalibrate.className = "btn btn-secondary";
+        btnRecalibrate.innerText = "Kalibrasi Ulang";
+    } else {
+        badgeEl.className = "status-badge status-warning";
+        badgeEl.innerText = "⚠️ Presisi Kurang Akurat (< 70%)";
+        descEl.innerText = `Hasil validasi belum mencapai ambang batas 70% (${metrics.sample_count} sampel terekam). Disarankan melakukan kalibrasi ulang agar data eye tracking lebih akurat.`;
+
+        btnRecalibrate.className = "btn btn-primary";
+        btnRecalibrate.innerText = "Kalibrasi Ulang";
+        btnProceed.className = "btn btn-secondary";
+        btnProceed.innerText = "Tetap Lanjut";
+    }
+}
+
+/**
+ * Mereset data kalibrasi WebGazer dan mengulang kalibrasi 9 titik dari awal
+ */
+function recalibrateWebGazer() {
+    stopCenterDotValidation();
+    document.getElementById("validation-screen").style.display = "none";
+
+    if (typeof webgazer !== 'undefined' && typeof webgazer.clearData === 'function') {
+        webgazer.clearData();
+    }
+
+    CAL_SEQUENCE.forEach((ptId) => {
+        calProgress[ptId] = 0;
+        const el = document.getElementById(ptId);
+        if (el) {
+            el.innerText = String(CAL_TARGET);
+            el.classList.remove("calibrated", "cal-active");
+            el.style.display = "none";
+        }
+    });
+
+    currentCalStep = 0;
+    recalibrationCount++;
+    startCalibration();
+}
+
+/**
  * Memulai Sesi Eksperimen Viat-map
  */
 function startExperiment() {
+    stopCenterDotValidation();
     isCalibrated = true;
     document.getElementById("calibration-guide").style.display = "none";
     document.getElementById("calibration-points").style.display = "none";
+    const validationScreen = document.getElementById("validation-screen");
+    if (validationScreen) validationScreen.style.display = "none";
 
     // Pastikan video webcam, navbar, dan titik merah prediksi tersembunyi saat eksperimen membaca berlangsung
     setWebcamVisibility(false);
@@ -581,6 +772,7 @@ async function finishViatMapSession() {
             screen_height: window.screen.height,
             device_pixel_ratio: window.devicePixelRatio || 1
         },
+        calibration_validation: calibrationValidationResult,
         trials: completedTrials,
         screenshots: capturedScreenshots
     };
