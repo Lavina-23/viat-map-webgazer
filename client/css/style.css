@@ -278,6 +278,166 @@ body.webcam-hidden #webgazerVideoContainer {
     flex-wrap: wrap;
 }
 
+/* ============================================================
+   AOI Target Hit Test (2x2 Quadrant Validation)
+   ============================================================ */
+#aoi-validation-screen {
+    position: fixed;
+    inset: 0;
+    background-color: #0f172a;
+    z-index: 65;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    padding: 24px 36px 32px;
+}
+
+#aoi-val-stage {
+    width: 100%;
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+}
+
+#aoi-val-header {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    gap: 14px;
+    background: rgba(30, 41, 59, 0.9);
+    border: 1px solid #334155;
+    padding: 10px 22px;
+    border-radius: 999px;
+    color: #e2e8f0;
+    font-size: 0.98rem;
+    font-weight: 600;
+    align-self: center;
+    box-shadow: 0 8px 20px rgba(0, 0, 0, 0.4);
+}
+
+.aoi-val-grid {
+    flex: 1;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    grid-template-rows: 1fr 1fr;
+    gap: 32px;
+}
+
+@keyframes aoiBoxPulse {
+    0% {
+        box-shadow: 0 0 0 0 rgba(59, 130, 246, 0.45);
+    }
+    70% {
+        box-shadow: 0 0 0 16px rgba(59, 130, 246, 0);
+    }
+    100% {
+        box-shadow: 0 0 0 0 rgba(59, 130, 246, 0);
+    }
+}
+
+.aoi-val-box {
+    background: #1e293b;
+    border: 2px solid #334155;
+    border-radius: 16px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    position: relative;
+    overflow: hidden;
+    opacity: 0.45;
+    transition: all 0.25s ease;
+    pointer-events: none;
+}
+
+.aoi-val-box.active {
+    opacity: 1;
+    background: rgba(30, 58, 138, 0.35);
+    border: 3px solid #38bdf8;
+    animation: aoiBoxPulse 1.5s infinite;
+}
+
+.aoi-val-box.completed {
+    opacity: 0.65;
+    border-color: #10b981;
+}
+
+.aoi-val-number {
+    font-size: 3.4rem;
+    font-weight: 800;
+    color: #f8fafc;
+    line-height: 1;
+}
+
+.aoi-val-sublabel {
+    font-size: 0.92rem;
+    font-weight: 600;
+    color: #94a3b8;
+    letter-spacing: 0.03em;
+}
+
+.aoi-val-box.active .aoi-val-sublabel {
+    color: #bae6fd;
+}
+
+.aoi-val-progress-track {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    height: 6px;
+    background: rgba(15, 23, 42, 0.65);
+}
+
+.aoi-val-progress-bar {
+    height: 100%;
+    width: 0%;
+    background: linear-gradient(90deg, #38bdf8, #3b82f6);
+    transition: width 0.08s linear;
+}
+
+.aoi-val-result-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+    margin: 14px 0 18px;
+}
+
+.aoi-val-quad-item {
+    background: #0f172a;
+    border: 1px solid #334155;
+    border-radius: 10px;
+    padding: 10px 12px;
+    text-align: left;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-size: 0.88rem;
+}
+
+.aoi-val-quad-item.quad-pass {
+    border-color: rgba(16, 185, 129, 0.55);
+}
+
+.aoi-val-quad-item.quad-warn {
+    border-color: rgba(239, 68, 68, 0.55);
+}
+
+.aoi-val-quad-score {
+    font-weight: 800;
+    font-size: 0.96rem;
+}
+
+.aoi-val-quad-item.quad-pass .aoi-val-quad-score {
+    color: #6ee7b7;
+}
+
+.aoi-val-quad-item.quad-warn .aoi-val-quad-score {
+    color: #fca5a5;
+}
+
 .btn {
     border: none;
     outline: none;

@@ -39,6 +39,18 @@ let recalibrationCount = 0;
 let validationPrepTimeout = null;
 let validationCountdownInterval = null;
 
+// Validasi AOI Target Hit Test (Grid 2x2 - Setelah Center-Dot)
+const AOI_VALIDATION_BOXES = ['aoi-box-1', 'aoi-box-2', 'aoi-box-3', 'aoi-box-4'];
+const AOI_SETTLE_MS = 500;
+const AOI_RECORD_MS = 2000;
+let isValidatingAoi = false;
+let activeAoiTargetId = null;
+let aoiValidationSamples = [];
+let aoiValidationResults = [];
+let aoiValidationSummaryResult = null;
+let aoiValidationRunToken = 0;
+let aoiProgressInterval = null;
+
 /**
  * Mengatur visibilitas panel webcam WebGazer tanpa menghentikan stream video
  * (agar tidak menjadi layar hitam saat di-toggle kembali)
@@ -93,6 +105,14 @@ window.onload = async function () {
                 if (!data) return;
                 if (isValidatingCenterDot) {
                     validationGazeSamples.push({
+                        x: data.x,
+                        y: data.y,
+                        t: performance.now()
+                    });
+                    return;
+                }
+                if (isValidatingAoi) {
+                    aoiValidationSamples.push({
                         x: data.x,
                         y: data.y,
                         t: performance.now()
@@ -320,8 +340,234 @@ function showValidationResult(metrics) {
 
     if (metrics.passed) {
         badgeEl.className = "status-badge status-success";
-        badgeEl.innerText = "✅ Lolos Validasi (Akurasi Baik)";
-        descEl.innerText = `Model eye tracking siap digunakan (${metrics.sample_count} sampel tatapan terekam).`;
+        badgeEl.innerText = "✅ Lolos Validasi Center-Dot (Akurasi Baik)";
+        descEl.innerText = `Model eye tracking siap diuji pada 4 kuadran AOI (${metrics.sample_count} sampel tatapan terekam).`;
+
+        btnProceed.className = "btn btn-primary";
+        btnProceed.innerText = "Lanjut ke Validasi AOI (2×2)";
+        btnRecalibrate.className = "btn btn-secondary";
+        btnRecalibrate.innerText = "Kalibrasi Ulang";
+    } else {
+        badgeEl.className = "status-badge status-warning";
+        badgeEl.innerText = "⚠️ Presisi Kurang Akurat (< 70%)";
+        descEl.innerText = `Hasil validasi belum mencapai ambang batas 70% (${metrics.sample_count} sampel terekam). Disarankan melakukan kalibrasi ulang agar data eye tracking lebih akurat.`;
+
+        btnRecalibrate.className = "btn btn-primary";
+        btnRecalibrate.innerText = "Kalibrasi Ulang";
+        btnProceed.className = "btn btn-secondary";
+        btnProceed.innerText = "Tetap Lanjut ke Validasi AOI";
+    }
+}
+
+/**
+ * Menghentikan proses validasi AOI Target Hit Test jika sedang berjalan
+ */
+function stopAoiValidation() {
+    aoiValidationRunToken++;
+    isValidatingAoi = false;
+    activeAoiTargetId = null;
+    if (aoiProgressInterval) {
+        clearInterval(aoiProgressInterval);
+        aoiProgressInterval = null;
+    }
+}
+
+/**
+ * Memulai Tahap 3b: AOI Target Hit Test (4 Kotak 2x2 x 2 Detik)
+ */
+async function startAoiValidation() {
+    stopCenterDotValidation();
+    stopAoiValidation();
+
+    const runToken = aoiValidationRunToken;
+    aoiValidationResults = [];
+    aoiValidationSummaryResult = null;
+
+    document.getElementById("calibration-guide").style.display = "none";
+    document.getElementById("calibration-points").style.display = "none";
+    document.getElementById("validation-screen").style.display = "none";
+    setWebcamVisibility(false);
+
+    if (typeof webgazer !== 'undefined') {
+        webgazer.showPredictionPoints(false);
+    }
+
+    const aoiScreen = document.getElementById("aoi-validation-screen");
+    const aoiStage = document.getElementById("aoi-val-stage");
+    const resultCard = document.getElementById("aoi-val-result-card");
+
+    aoiScreen.style.display = "flex";
+    aoiStage.style.display = "flex";
+    resultCard.style.display = "none";
+
+    // Reset tampilan 4 kotak
+    AOI_VALIDATION_BOXES.forEach((boxId) => {
+        const boxEl = document.getElementById(boxId);
+        if (boxEl) {
+            boxEl.classList.remove("active", "completed");
+            const bar = boxEl.querySelector(".aoi-val-progress-bar");
+            if (bar) bar.style.width = "0%";
+        }
+    });
+
+    for (let i = 0; i < AOI_VALIDATION_BOXES.length; i++) {
+        if (runToken !== aoiValidationRunToken) return;
+        const roundResult = await runSingleAoiRound(AOI_VALIDATION_BOXES[i], i, runToken);
+        if (runToken !== aoiValidationRunToken || !roundResult) return;
+        aoiValidationResults.push(roundResult);
+    }
+
+    if (runToken !== aoiValidationRunToken) return;
+    showAoiValidationSummary();
+}
+
+/**
+ * Menjalankan 1 ronde AOI Target Hit Test:
+ * 500 ms settle time + 2.000 ms perekaman gaze aktif
+ */
+async function runSingleAoiRound(boxId, roundIndex, runToken) {
+    const boxEl = document.getElementById(boxId);
+    const headerInstruction = document.getElementById("aoi-val-instruction");
+    const roundBadge = document.getElementById("aoi-val-round-badge");
+    const progressBar = boxEl ? boxEl.querySelector(".aoi-val-progress-bar") : null;
+
+    AOI_VALIDATION_BOXES.forEach((id) => {
+        const el = document.getElementById(id);
+        if (el) el.classList.remove("active");
+    });
+
+    if (boxEl) boxEl.classList.add("active");
+    if (progressBar) progressBar.style.width = "0%";
+    if (roundBadge) roundBadge.innerText = `Ronde ${roundIndex + 1}/${AOI_VALIDATION_BOXES.length}`;
+    if (headerInstruction) headerInstruction.innerText = `Tatap Kotak ${roundIndex + 1} yang menyala tanpa mengklik mouse`;
+
+    activeAoiTargetId = boxId;
+    aoiValidationSamples = [];
+    isValidatingAoi = false;
+
+    // 1. Settle time 500 ms (belum direkam)
+    await new Promise(resolve => setTimeout(resolve, AOI_SETTLE_MS));
+    if (runToken !== aoiValidationRunToken) return null;
+
+    // 2. Perekaman gaze aktif selama 2.000 ms + animasi progress bar
+    aoiValidationSamples = [];
+    isValidatingAoi = true;
+    const recordStart = performance.now();
+
+    if (aoiProgressInterval) clearInterval(aoiProgressInterval);
+    aoiProgressInterval = setInterval(() => {
+        const elapsed = performance.now() - recordStart;
+        const pct = Math.min(100, Math.round((elapsed / AOI_RECORD_MS) * 100));
+        if (progressBar) progressBar.style.width = `${pct}%`;
+    }, 50);
+
+    await new Promise(resolve => setTimeout(resolve, AOI_RECORD_MS));
+    if (aoiProgressInterval) {
+        clearInterval(aoiProgressInterval);
+        aoiProgressInterval = null;
+    }
+    isValidatingAoi = false;
+
+    if (runToken !== aoiValidationRunToken) return null;
+
+    if (progressBar) progressBar.style.width = "100%";
+    if (boxEl) {
+        boxEl.classList.remove("active");
+        boxEl.classList.add("completed");
+    }
+
+    // 3. Hitung AOI Hit Rate & Mean Error terhadap bounding box kotak target
+    const rect = boxEl.getBoundingClientRect();
+    const cx = (rect.left + rect.right) / 2;
+    const cy = (rect.top + rect.bottom) / 2;
+    const n = aoiValidationSamples.length;
+
+    let hitCount = 0;
+    let sumDistance = 0;
+
+    for (const s of aoiValidationSamples) {
+        const isHit = s.x >= rect.left && s.x <= rect.right && s.y >= rect.top && s.y <= rect.bottom;
+        if (isHit) hitCount++;
+        const dx = s.x - cx;
+        const dy = s.y - cy;
+        sumDistance += Math.sqrt(dx * dx + dy * dy);
+    }
+
+    const hitRatePct = n > 0 ? Math.round((hitCount / n) * 1000) / 10 : 0;
+    const meanErrorPx = n > 0 ? Math.round((sumDistance / n) * 10) / 10 : 0;
+
+    return {
+        box_id: boxId,
+        label: boxEl.dataset.boxLabel || `Kotak ${roundIndex + 1}`,
+        sample_count: n,
+        hit_count: hitCount,
+        hit_rate_pct: hitRatePct,
+        mean_error_px: meanErrorPx,
+        bounding_box: {
+            x: Math.round(rect.left),
+            y: Math.round(rect.top),
+            w: Math.round(rect.width),
+            h: Math.round(rect.height)
+        }
+    };
+}
+
+/**
+ * Menampilkan ringkasan hasil AOI Target Hit Test (Overall + per kuadran Q1-Q4)
+ */
+function showAoiValidationSummary() {
+    const aoiStage = document.getElementById("aoi-val-stage");
+    const resultCard = document.getElementById("aoi-val-result-card");
+    const badgeEl = document.getElementById("aoi-val-status-badge");
+    const overallHitEl = document.getElementById("aoi-val-overall-hit");
+    const overallErrEl = document.getElementById("aoi-val-overall-error");
+    const gridEl = document.getElementById("aoi-val-result-grid");
+    const descEl = document.getElementById("aoi-val-result-desc");
+    const btnRecalibrate = document.getElementById("btn-aoi-recalibrate");
+    const btnProceed = document.getElementById("btn-aoi-proceed");
+
+    const count = aoiValidationResults.length || 1;
+    const totalSamples = aoiValidationResults.reduce((acc, r) => acc + r.sample_count, 0);
+    const overallHitRatePct = Math.round(
+        (aoiValidationResults.reduce((acc, r) => acc + r.hit_rate_pct, 0) / count) * 10
+    ) / 10;
+    const overallMeanErrorPx = Math.round(
+        (aoiValidationResults.reduce((acc, r) => acc + r.mean_error_px, 0) / count) * 10
+    ) / 10;
+    const passed = overallHitRatePct >= 70 && totalSamples >= 40;
+
+    aoiValidationSummaryResult = {
+        method: "aoi_target_2x2",
+        overall_hit_rate_pct: overallHitRatePct,
+        overall_mean_error_px: overallMeanErrorPx,
+        total_samples: totalSamples,
+        threshold_pct: 70,
+        passed: passed,
+        recalibration_count: recalibrationCount,
+        per_box_results: aoiValidationResults,
+        tested_at: Date.now()
+    };
+
+    aoiStage.style.display = "none";
+    resultCard.style.display = "block";
+
+    overallHitEl.innerText = `${overallHitRatePct}%`;
+    overallErrEl.innerText = `${overallMeanErrorPx} px`;
+
+    gridEl.innerHTML = aoiValidationResults.map((r, idx) => {
+        const quadClass = r.hit_rate_pct >= 70 ? "quad-pass" : "quad-warn";
+        return `
+            <div class="aoi-val-quad-item ${quadClass}">
+                <span>Q${idx + 1}: ${r.label}</span>
+                <span class="aoi-val-quad-score">${r.hit_rate_pct}%</span>
+            </div>
+        `;
+    }).join("");
+
+    if (passed) {
+        badgeEl.className = "status-badge status-success";
+        badgeEl.innerText = "✅ Lolos Validasi AOI (Akurasi Kuadran Baik)";
+        descEl.innerText = `Tatapan konsisten mengenai kotak target pada 4 kuadran (${totalSamples} total sampel terekam).`;
 
         btnProceed.className = "btn btn-primary";
         btnProceed.innerText = "Mulai Latihan Viat-map";
@@ -329,8 +575,8 @@ function showValidationResult(metrics) {
         btnRecalibrate.innerText = "Kalibrasi Ulang";
     } else {
         badgeEl.className = "status-badge status-warning";
-        badgeEl.innerText = "⚠️ Presisi Kurang Akurat (< 70%)";
-        descEl.innerText = `Hasil validasi belum mencapai ambang batas 70% (${metrics.sample_count} sampel terekam). Disarankan melakukan kalibrasi ulang agar data eye tracking lebih akurat.`;
+        badgeEl.innerText = "⚠️ Akurasi AOI Kurang (< 70%)";
+        descEl.innerText = `Overall AOI Hit Rate belum mencapai target 70% (${totalSamples} sampel terekam). Disarankan kalibrasi ulang agar pemetaan AOI soal lebih akurat.`;
 
         btnRecalibrate.className = "btn btn-primary";
         btnRecalibrate.innerText = "Kalibrasi Ulang";
@@ -344,7 +590,10 @@ function showValidationResult(metrics) {
  */
 function recalibrateWebGazer() {
     stopCenterDotValidation();
+    stopAoiValidation();
     document.getElementById("validation-screen").style.display = "none";
+    const aoiScreen = document.getElementById("aoi-validation-screen");
+    if (aoiScreen) aoiScreen.style.display = "none";
 
     if (typeof webgazer !== 'undefined' && typeof webgazer.clearData === 'function') {
         webgazer.clearData();
@@ -370,11 +619,14 @@ function recalibrateWebGazer() {
  */
 function startExperiment() {
     stopCenterDotValidation();
+    stopAoiValidation();
     isCalibrated = true;
     document.getElementById("calibration-guide").style.display = "none";
     document.getElementById("calibration-points").style.display = "none";
     const validationScreen = document.getElementById("validation-screen");
     if (validationScreen) validationScreen.style.display = "none";
+    const aoiScreen = document.getElementById("aoi-validation-screen");
+    if (aoiScreen) aoiScreen.style.display = "none";
 
     // Pastikan video webcam, navbar, dan titik merah prediksi tersembunyi saat eksperimen membaca berlangsung
     setWebcamVisibility(false);
@@ -772,7 +1024,11 @@ async function finishViatMapSession() {
             screen_height: window.screen.height,
             device_pixel_ratio: window.devicePixelRatio || 1
         },
-        calibration_validation: calibrationValidationResult,
+        calibration_validation: (calibrationValidationResult || aoiValidationSummaryResult) ? {
+            center_dot: calibrationValidationResult,
+            aoi_target_2x2: aoiValidationSummaryResult,
+            recalibration_count: recalibrationCount
+        } : null,
         trials: completedTrials,
         screenshots: capturedScreenshots
     };

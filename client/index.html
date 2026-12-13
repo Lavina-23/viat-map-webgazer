@@ -74,7 +74,64 @@
                 <button id="btn-recalibrate" class="btn btn-secondary" onclick="recalibrateWebGazer()">
                     Kalibrasi Ulang
                 </button>
-                <button id="btn-proceed-experiment" class="btn btn-primary" onclick="startExperiment()">
+                <button id="btn-proceed-experiment" class="btn btn-primary" onclick="startAoiValidation()">
+                    Lanjut ke Validasi AOI (2&times;2)
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 1c. Tahap Validasi AOI Target Hit Test (Grid 2x2 - Setelah Center-Dot Validation) -->
+    <div id="aoi-validation-screen" style="display: none;">
+        <div id="aoi-val-stage">
+            <div id="aoi-val-header">
+                <span id="aoi-val-instruction">Tatap kotak yang menyala tanpa mengklik mouse</span>
+                <span id="aoi-val-round-badge" class="validation-countdown">Ronde 1/4</span>
+            </div>
+            <div class="aoi-val-grid">
+                <div id="aoi-box-1" class="aoi-val-box" data-box-label="Kotak 1 (Kiri-Atas)">
+                    <span class="aoi-val-number">1</span>
+                    <span class="aoi-val-sublabel">Kiri-Atas</span>
+                    <div class="aoi-val-progress-track"><div class="aoi-val-progress-bar"></div></div>
+                </div>
+                <div id="aoi-box-2" class="aoi-val-box" data-box-label="Kotak 2 (Kanan-Atas)">
+                    <span class="aoi-val-number">2</span>
+                    <span class="aoi-val-sublabel">Kanan-Atas</span>
+                    <div class="aoi-val-progress-track"><div class="aoi-val-progress-bar"></div></div>
+                </div>
+                <div id="aoi-box-3" class="aoi-val-box" data-box-label="Kotak 3 (Kiri-Bawah)">
+                    <span class="aoi-val-number">3</span>
+                    <span class="aoi-val-sublabel">Kiri-Bawah</span>
+                    <div class="aoi-val-progress-track"><div class="aoi-val-progress-bar"></div></div>
+                </div>
+                <div id="aoi-box-4" class="aoi-val-box" data-box-label="Kotak 4 (Kanan-Bawah)">
+                    <span class="aoi-val-number">4</span>
+                    <span class="aoi-val-sublabel">Kanan-Bawah</span>
+                    <div class="aoi-val-progress-track"><div class="aoi-val-progress-bar"></div></div>
+                </div>
+            </div>
+        </div>
+
+        <div id="aoi-val-result-card" class="cal-card validation-result-card" style="display: none;">
+            <h2>Hasil Validasi AOI Target (2&times;2)</h2>
+            <div id="aoi-val-status-badge" class="status-badge"></div>
+            <div class="validation-metrics-grid">
+                <div class="metric-box">
+                    <div id="aoi-val-overall-hit" class="metric-value">0%</div>
+                    <div class="metric-label">Overall AOI Hit Rate (Target &ge; 70%)</div>
+                </div>
+                <div class="metric-box">
+                    <div id="aoi-val-overall-error" class="metric-value">0 px</div>
+                    <div class="metric-label">Rata-rata Error ke Pusat Kotak</div>
+                </div>
+            </div>
+            <div id="aoi-val-result-grid" class="aoi-val-result-grid"></div>
+            <p id="aoi-val-result-desc"></p>
+            <div class="validation-result-actions">
+                <button id="btn-aoi-recalibrate" class="btn btn-secondary" onclick="recalibrateWebGazer()">
+                    Kalibrasi Ulang
+                </button>
+                <button id="btn-aoi-proceed" class="btn btn-primary" onclick="startExperiment()">
                     Mulai Latihan Viat-map
                 </button>
             </div>
